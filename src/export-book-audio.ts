@@ -130,6 +130,12 @@ By ${authors.join(', ')}`
             (isPreview && j === content.length - 1)
         )
       : content.length
+    // `findIndex` returns -1 when the next TOC item starts beyond all of the
+    // extracted content, which means this chapter runs to the end of the book.
+    // Treating -1 as "skip" would silently drop this chapter's text.
+    if (nextIndex === -1) {
+      nextIndex = content.length
+    }
     if (nextIndex < index || (isPreview && nextIndex === index)) continue
     if (isPreview) {
       nextIndex = content.length
@@ -154,9 +160,12 @@ ${text}`.split('\n\n')
       const chunk = t[j]!
 
       if (chunk.length > maxCharactersPerAudioBatch) {
-        throw new Error(
-          `TODO: handle large paragraphs ${chunk.length} characters: ${chunk}`
-        )
+        // Paragraphs longer than a single TTS batch are split on sentence
+        // (then word) boundaries rather than aborting the entire export.
+        const subChunks = splitTextIntoChunks(chunk, maxCharactersPerAudioBatch)
+        t.splice(j, 1, ...subChunks)
+        j += subChunks.length
+        continue
       }
 
       if (j < t.length - 1) {
@@ -251,7 +260,7 @@ ${text}`.split('\n\n')
 
   const audioConcatInputFilePath = path.join(ttsOutDir, 'files.txt')
   const audioConcatInput = audioParts
-    .map((a) => `file ${path.basename(a.audioFilePath)}`)
+    .map((a) => `file '${path.basename(a.audioFilePath)}'`)
     .join('\n')
   await fs.writeFile(audioConcatInputFilePath, audioConcatInput)
   const audiobookOutputFilePath = path.join(ttsOutDir, 'audiobook.mp3')
@@ -376,6 +385,66 @@ ${text}`.split('\n\n')
   }
 
   console.log(`\nGenerated audiobook: ${audiobookOutputFilePath}`)
+}
+
+/**
+ * Splits `text` into chunks of at most `maxLength` characters, preferring
+ * sentence boundaries, then falling back to word boundaries, and finally
+ * hard-splitting if a single word exceeds `maxLength`.
+ */
+function splitTextIntoChunks(text: string, maxLength: number): string[] {
+  if (text.length <= maxLength) {
+    return [text]
+  }
+
+  const chunks: string[] = []
+  let current = ''
+
+  function flush() {
+    const trimmed = current.trim()
+    if (trimmed) {
+      chunks.push(trimmed)
+    }
+    current = ''
+  }
+
+  // Keep terminal punctuation attached to the sentence it belongs to.
+  const sentences = text.match(/[^.!?]+(?:[.!?]+|$)/g) ?? [text]
+
+  for (const sentence of sentences) {
+    if (sentence.length > maxLength) {
+      flush()
+
+      for (const word of sentence.split(/(\s+)/)) {
+        if (current.length + word.length > maxLength) {
+          flush()
+
+          if (word.length > maxLength) {
+            for (let i = 0; i < word.length; i += maxLength) {
+              chunks.push(word.slice(i, i + maxLength))
+            }
+
+            continue
+          }
+        }
+
+        current += word
+      }
+
+      flush()
+      continue
+    }
+
+    if (current.length + sentence.length > maxLength) {
+      flush()
+    }
+
+    current += sentence
+  }
+
+  flush()
+
+  return chunks
 }
 
 async function ffmpegProbe(filePath: string) {
