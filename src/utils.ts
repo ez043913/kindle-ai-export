@@ -93,6 +93,16 @@ export async function fileExists(
   }
 }
 
+/**
+ * Escapes any regex metacharacters in `str` so it can be safely embedded in a
+ * `RegExp`. Book TOC labels routinely contain characters like `?`, `(`, `)`,
+ * `.`, `+`, and `*`, which would otherwise change the pattern's meaning or
+ * throw a `SyntaxError`.
+ */
+export function escapeRegExp(str: string): string {
+  return str.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
+}
+
 export function hashObject(obj: Record<string, any>): string {
   return hashObjectImpl(obj, {
     algorithm: 'sha1',
@@ -173,7 +183,7 @@ export async function tryReadJsonFile<T = unknown>(
   filePath: string
 ): Promise<T | undefined> {
   try {
-    return readJsonFile(filePath)
+    return await readJsonFile(filePath)
   } catch {}
 }
 
