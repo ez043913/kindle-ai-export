@@ -34,7 +34,10 @@ async function main() {
   // const pageScreenshots = await globby(`${pageScreenshotsDir}/*.png`)
   // assert(pageScreenshots.length, 'no page screenshots found')
 
-  const openai = new OpenAIClient()
+  const openai = new OpenAIClient({
+    apiKey: 'ollama',
+    baseUrl: 'http://10.0.0.186:11435/v1'
+  })
 
   const content: ContentChunk[] = (
     await pMap(
@@ -61,7 +64,7 @@ async function main() {
 
           do {
             const res = await openai.createChatCompletion({
-              model: 'gpt-4.1-mini',
+              model: 'qwen3.8:27b',
               temperature: retries < 2 ? 0 : 0.5,
               messages: [
                 {
