@@ -606,6 +606,22 @@ async function main() {
     )
     result.meta = { title: asin, authorList: [] } as any
   }
+  // Title still missing or just the ASIN: ask for it instead of shipping a
+  // placeholder into the transcribe workflow ("Untitled Book").
+  const meta = result.meta!
+  if (!meta.title || meta.title === asin) {
+    const title = await input({
+      message: `Book title for ${asin}?`
+    })
+    const authors = await input({
+      message: 'Author(s), comma-separated?'
+    })
+    meta.title = title.trim() || asin
+    meta.authorList = authors
+      .split(',')
+      .map((a) => a.trim())
+      .filter(Boolean)
+  }
   assert(result.toc?.length, 'expected book toc to be initialized')
   assert(result.locationMap, 'expected book location map to be initialized')
 
@@ -651,6 +667,8 @@ async function main() {
 
   // Clicks the next-page chevron and waits for the rendered image to change,
   // retrying up to 30 times. Returns false if navigation never took.
+  // Chevron click only (matches upstream). A turn is done when the page image
+  // src changes from the one just captured.
   async function clickNextPage(currentSrc: string, debugContext: unknown) {
     let retries = 0
 
@@ -661,12 +679,6 @@ async function main() {
 
       let navigationTimeout = 10_000
       try {
-        // Kindle's reader appears to ignore synthetic clicks unless the
-        // window actually has OS-level focus (matches observed behavior:
-        // automated clicks report success but the page never turns until
-        // the window is manually focused).
-        await page.bringToFront()
-        // await page.keyboard.press('ArrowRight')
         await page
           .locator('.kr-chevron-container-right')
           .click({ timeout: 5000 })
